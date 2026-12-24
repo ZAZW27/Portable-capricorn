@@ -1,0 +1,40 @@
+# Secrets, credentials, and personal user data (NEVER commit)
+API.txt
+data/
+*.key
+.env
+.env.*
+
+# Upstream nested git repositories (tracked via patches/ instead)
+capri-desktop/
+omnivoice-studio/
+
+# Model weights, checkpoints, caches, and third-party audio
+models/
+gptsovits/GPT_SoVITS/pretrained_models/
+gptsovits/GPT_SoVITS/text/engdict_cache.pickle
+gptsovits/GPT_SoVITS/text/ja_userdic/userdict.csv
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.safetensors
+*.bin
+*.pickle
+*.wav
+*.ogg
+*.mp3
+*.flac
+
+# Build outputs, binaries, and package caches
+.nuget/
+/bin/linux-x64/
+/bin/win-x64/
+/bin/capri-audio
+capri-audio/target/
+**/obj/
+**/__pycache__/
+*.pyc
+*.pyo
+.venv/
+*.log
