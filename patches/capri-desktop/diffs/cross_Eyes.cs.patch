@@ -1,0 +1,13 @@
+diff --git a/cross/Eyes.cs b/cross/Eyes.cs
+index 009f4c21..fe3f147c 100644
+--- a/cross/Eyes.cs
++++ b/cross/Eyes.cs
+@@ -242,7 +242,7 @@ namespace CapriDesktop
+         // version lets Mac ask again.
+         private static void ForgetOldBuild()
+         {
+-            string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Capri");
++            string folder = PortablePaths.DataFolder;
+             string marker = Path.Combine(folder, "screen-asked.txt");
+             string version = typeof(Eyes).Assembly.GetName().Version.ToString();
+             if (!FreshAsk(File.Exists(marker) ? File.ReadAllText(marker) : null, version)) return;
