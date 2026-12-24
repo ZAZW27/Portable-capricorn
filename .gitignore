@@ -1,6 +1,8 @@
 # Secrets, credentials, and personal user data (NEVER commit)
 /API.txt
 /data/
+/personalities/
+*.personality.md
 *.key
 .env
 .env.*

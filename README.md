@@ -4,8 +4,8 @@
 
 > [!IMPORTANT]
 > **Unofficial Fan & Personal Extension Project**  
-> This repository builds upon [Capri Desktop](https://github.com/lachydotmcg/capri-desktop) by `lachydotmcg` (inspired by `jpartnma_`). It is **not** affiliated with, approved, or endorsed by `lachydotmcg`, CD PROJEKT RED, HoYoverse / Cognosphere, any anime/game rights holders, or any voice actors.  
-> **Personal API keys, chat history, memories, model weights, and third-party voice audio files are NOT included in this repository.**
+> This repository builds upon [Capri Desktop](https://github.com/lachydotmcg/capri-desktop) by `lachydotmcg` (inspired by `jpartnma_`). It is **not** affiliated with, approved, or endorsed by `lachydotmcg`, CD PROJEKT RED, any rights holders, or any voice actors.  
+> **Personal API keys, chat history, memories, model weights, custom personas, and voice audio/snapshot files (`.wav`, `.ogg`, `.mp3`, `.pt`) are strictly local-only and gitignored.**
 
 ---
 
@@ -48,17 +48,8 @@ Huge thanks to the creators, maintainers, researchers, and artists whose work ma
 - **[FFmpeg](https://ffmpeg.org/)** — Audio decoding, resampling, and loudness normalization.
 - **[PyTorch](https://pytorch.org/)** & **[ONNX Runtime](https://onnxruntime.ai/)** — Local neural TTS inference.
 
-### Voice Packs & Character References (User-Supplied / Not Bundled)
-This setup supports custom user-supplied zero-shot voice references stored locally in `data/voices/` (excluded from version control). Credits for the character voices and personas tested in this configuration:
-
-| Local Voice Profile | Character / Source | Rights Holder | Voice Actor (EN) | Audio Reference Source |
-| :--- | :--- | :--- | :--- | :--- |
-| `Capri` | **Silver Wolf** (*Honkai: Star Rail*) | HoYoverse / Cognosphere | Melissa Fahn | [Honkai: Star Rail Wiki](https://honkai-star-rail.fandom.com/wiki/Silver_Wolf/Voice-Overs) |
-| `HuTao` | **Hu Tao** (*Genshin Impact*) | HoYoverse / Cognosphere | Brianna Knickerbocker | [Genshin Impact Wiki](https://genshin-impact.fandom.com/wiki/Hu_Tao/Voice-Overs) |
-| `Furina` | **Furina** (*Genshin Impact*) | HoYoverse / Cognosphere | Amber Lee Connors | [Genshin Impact Wiki](https://genshin-impact.fandom.com/wiki/Furina/Voice-Overs) |
-| `capri-v2` | Custom AI-generated reference | User-provided | N/A (synthetic) | Generated via [Fish Audio](https://fish.audio/) |
-
-> All game characters, voice lines, and trademarks belong to their respective owners and voice actors. Voice samples are used strictly for personal, non-commercial local experimentation and are not redistributed in this repository.
+### Custom Voices & Personas (Local Only)
+All voice references (`.wav`, `.ogg`, `.mp3`), cached voice prompt snapshots (`.pt`, `cosyvoice3_spk2info.pt`), and optional `<VoiceName>.personality.md` files live locally in `data/voices/` and are excluded from version control via `.gitignore`. To add your own voice locally, place a reference clip and matching `.txt` transcript in `data/voices/` or clone one directly from Mainframe.
 
 ---
 
