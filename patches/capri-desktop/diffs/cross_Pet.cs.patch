@@ -1,0 +1,473 @@
+diff --git a/cross/Pet.cs b/cross/Pet.cs
+index 7ff3d804..7b3d0e5c 100644
+--- a/cross/Pet.cs
++++ b/cross/Pet.cs
+@@ -101,6 +101,8 @@ namespace CapriDesktop
+         // Her Fish Audio and OpenAI cloud voices, when she speaks through one of them.
+         [DataMember] internal string FishVoiceId;
+         [DataMember] internal string OpenAiVoiceId;
++        [DataMember] internal string OmniVoiceName;
++        [DataMember] internal bool VoicePersona;
+         // A server of their own that thinks for her instead of Ollama (llama-server, LM Studio, vLLM, TGI), and its model.
+         [DataMember] internal string BrainServer;
+         [DataMember] internal string ServerModel;
+@@ -701,6 +703,7 @@ namespace CapriDesktop
+         private readonly LocalSpeaker localVoice = new LocalSpeaker();
+         private readonly FishSpeaker fishVoice = new FishSpeaker();
+         private readonly OpenAiSpeaker openAiVoice = new OpenAiSpeaker();
++        private readonly OmniVoiceSpeaker omniVoice = new OmniVoiceSpeaker();
+         private readonly QuietSpeaker noVoice = new QuietSpeaker();
+         private ISpeaker elevenLabs;
+         private VoiceListing voices;
+@@ -935,7 +938,7 @@ namespace CapriDesktop
+         internal Pet(IClassicDesktopStyleApplicationLifetime desktop)
+         {
+             this.desktop = desktop;
+-            folder = Program.Smoke ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Capri");
++            folder = Program.Smoke ?? PortablePaths.DataFolder;
+             if ((OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) && Program.Smoke == null) Listen = new Ears(folder, () => Saved.Ears, () => TheirLanguage).Listen;
+             HearingInstalled = delegate { return Ears.Models(EarsFolder).Count > 0; };
+             HearingTapRun = Program.Smoke == null && (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) ? HearingTap.Run : delegate(Action<double> level, CancellationToken stop) { return Task.CompletedTask; };
+@@ -1117,6 +1120,10 @@ namespace CapriDesktop
+             fishVoice.Reference = Saved.FishVoiceId;
+             openAiVoice.Key = OpenAiSpeaker.ReadKey(Program.Smoke ?? folder);
+             openAiVoice.VoiceName = Saved.OpenAiVoiceId;
++            if (Speakers.IsBuiltInLocal(Saved.VoiceProvider)) omniVoice.SetEngine(Saved.VoiceProvider);
++            omniVoice.VoiceName = Saved.OmniVoiceName;
++            SyncVoicePersona();
++            Closed += (_, _) => omniVoice.Dispose();
+             if (Program.Smoke == null) { Voice.Playback = Limbs.Speak; Voice.Silence = Limbs.Hush; }
+             InitializeNativeAdapters();
+             if (Program.Smoke == null)
+@@ -2849,7 +2856,7 @@ namespace CapriDesktop
+         {
+             ContextMenu menu = new ContextMenu { Background = MainframeTheme.Ground, Foreground = MainframeTheme.White, BorderBrush = MainframeTheme.Brim, BorderThickness = new Thickness(1), FontFamily = MainframeTheme.Text, FontSize = MainframeTheme.Size };
+             MainframeTheme.ConfigureMenu(menu);
+-            MenuItem talk = new MenuItem { Header = "Talk to her" };
++            MenuItem talk = Tipped(new MenuItem { Header = "Chat (Type)" }, "Open the chatbox to type to Capri");
+             talk.Click += Guarded(delegate { Talk.Open(); });
+             quietItem = new MenuItem { Header = "Quiet", ToggleType = MenuItemToggleType.CheckBox };
+             quietItem.Click += Guarded(delegate { ToggleShush(); });
+@@ -3348,7 +3355,7 @@ namespace CapriDesktop
+             voice.Stop();
+             ISpeaker speaker = Speaker;
+             int speechTicket = speechGeneration;
+-            string id = speaker == elevenLabs ? voice.VoiceId : speaker is FishSpeaker ? Speakers.Fish + "\n" + fishVoice.Reference : speaker is OpenAiSpeaker ? Speakers.OpenAi + "\n" + openAiVoice.VoiceName : Saved.VoiceProvider + "\n" + localVoice.Url + "\n" + localVoice.Model + "\n" + localVoice.Speaker + "\n" + localVoice.Format;
++            string id = speaker == elevenLabs ? voice.VoiceId : speaker is FishSpeaker ? Speakers.Fish + "\n" + fishVoice.Reference : speaker is OpenAiSpeaker ? Speakers.OpenAi + "\n" + openAiVoice.VoiceName : speaker is OmniVoiceSpeaker ? omniVoice.Engine + "\n" + omniVoice.ActiveVoiceLabel : Saved.VoiceProvider + "\n" + localVoice.Url + "\n" + localVoice.Model + "\n" + localVoice.Speaker + "\n" + localVoice.Format;
+             byte[] said = styleVoice == id ? styleSaid : null;
+             Talk.Thinking("(voice check)");
+             ThreadPool.QueueUserWorkItem(delegate
+@@ -6980,7 +6987,7 @@ namespace CapriDesktop
+         {
+             get
+             {
+-                return Speakers.Pick(Saved.VoiceProvider, elevenLabs, fishVoice, openAiVoice, localVoice, ownedVoice, noVoice);
++                return Speakers.Pick(Saved.VoiceProvider, elevenLabs, fishVoice, openAiVoice, localVoice, ownedVoice, omniVoice, noVoice);
+             }
+         }
+ 
+@@ -6992,6 +6999,7 @@ namespace CapriDesktop
+             get
+             {
+                 string picked = Speakers.Known(Saved.VoiceProvider);
++                if (Speakers.IsBuiltInLocal(picked)) return omniVoice.Ready ? omniVoice.EngineDisplayName + " is muted. Turn on 'Speak replies' in my right-click menu under VOICE." : omniVoice.EngineDisplayName + " worker or Python runtime not found.";
+                 if (picked == Speakers.Owned) return ownedVoice.Ready ? "My retained local voice is muted." : "Configure the retained local voice runtime and profile.";
+                 if (picked == Speakers.Off) return "My voice is off. Pick a voice under Mainframe > VOICE.";
+                 if (picked == Speakers.Local) return localVoice.Ready ? "My voice is off. Pick CUSTOM LOCAL under Mainframe > VOICE." : "Set up CUSTOM LOCAL under Mainframe > VOICE.";
+@@ -7022,6 +7030,107 @@ namespace CapriDesktop
+                 if (!Speaks || Voice.Spoken(spoken, Speakers.FishCues(Saved.VoiceProvider)).Length == 0) { if (ShowReply(ticket, heard, said, 0, after, following, input, answer, null, label)) TypeAlong(said, ticket); return; }
+                 ISpeaker speaker = Speaker;
+                 int speechTicket = speechGeneration;
++                if (speaker is OmniVoiceSpeaker localTts)
++                {
++                    // Neuro-sama style synced segmented speech bubble with seamless single-pass audio:
++                    // Synthesize the full reply in ONE continuous TTS pass so intonation and prosody
++                    // never jump between sentences, then play the single WAV while stepping through
++                    // sentence subtitle bubbles timed proportionally to each segment's length.
++                    if (!following) Talk.Thinking(label ?? heard);
++                    answer = answerTurn;
++                    string[] segments = SplitSpeechSentences(spoken);
++
++                    ThreadPool.QueueUserWorkItem(delegate
++                    {
++                        if (ticket != asking || speechTicket != speechGeneration || Saved.Silent) return;
++                        byte[] wav = null;
++                        string problem = null;
++                        try { wav = StyledSpeech(localTts, spoken); }
++                        catch (VoiceException error) { problem = Mac(error.Message); }
++                        catch (Exception error) { problem = Voice.Short("Voice glitched: " + error.Message); }
++
++                        if (ticket != asking || speechTicket != speechGeneration || Saved.Silent) return;
++                        if (problem != null)
++                        {
++                            string err = problem;
++                            Dispatcher.UIThread.Post(delegate
++                            {
++                                voiceProblem = err;
++                                if (ticket == asking)
++                                    PresentReply(ticket, heard, said, 0, after, following, input, answer, () => TypeAlong(said, ticket), null, label);
++                            });
++                            return;
++                        }
++
++                        double totalSecs = wav == null ? 0 : Voice.Seconds(wav);
++                        if (totalSecs < 0.12 || segments.Length <= 1)
++                        {
++                            string finalText = segments.Length == 1 ? segments[0] : said;
++                            Dispatcher.UIThread.Post(delegate
++                            {
++                                if (ticket != asking) return;
++                                bool canPlay = totalSecs >= 0.12 && SpeechCurrent(speaker, speechTicket);
++                                PresentReply(ticket, heard, finalText, canPlay ? totalSecs : 0, after, following, input, answer, delegate
++                                {
++                                    if (canPlay) { voice.Play(wav); ModsSpoke(spoken); }
++                                    else TypeAlong(finalText, ticket);
++                                }, null, label);
++                            });
++                            return;
++                        }
++
++                        int totalWeight = 0;
++                        for (int i = 0; i < segments.Length; i++) totalWeight += Math.Max(4, segments[i].Length);
++                        bool spokeAny = false;
++
++                        for (int si = 0; si < segments.Length; si++)
++                        {
++                            if (ticket != asking || speechTicket != speechGeneration || Saved.Silent) break;
++                            string segText = segments[si];
++                            double segSecs = Math.Max(0.35, totalSecs * (Math.Max(4, segText.Length) / (double)totalWeight));
++                            bool isFirst = si == 0;
++
++                            var shownEvt = new ManualResetEventSlim(false);
++                            Dispatcher.UIThread.Post(delegate
++                            {
++                                try
++                                {
++                                    if (ticket != asking) return;
++                                    bool canPlay = SpeechCurrent(speaker, speechTicket);
++                                    if (isFirst)
++                                    {
++                                        PresentReply(ticket, heard, segText, canPlay ? segSecs : 0, after, following, input, answer, delegate
++                                        {
++                                            if (canPlay) { voice.Play(wav); spokeAny = true; }
++                                            else TypeAlong(said, ticket);
++                                        }, null, label);
++                                    }
++                                    else
++                                    {
++                                        Talk.Answer(label ?? heard, segText, segSecs);
++                                    }
++                                }
++                                finally { shownEvt.Set(); }
++                            });
++                            shownEvt.Wait(2000);
++                            shownEvt.Dispose();
++
++                            if (si < segments.Length - 1)
++                            {
++                                int waitMs = (int)Math.Round(segSecs * 1000);
++                                int elapsed = 0;
++                                while (elapsed < waitMs && ticket == asking && speechTicket == speechGeneration && !Saved.Silent)
++                                {
++                                    int step = Math.Min(30, waitMs - elapsed);
++                                    Thread.Sleep(step);
++                                    elapsed += step;
++                                }
++                            }
++                        }
++                        if (spokeAny) Dispatcher.UIThread.Post(() => ModsSpoke(spoken));
++                    });
++                    return;
++                }
+                 if (!following) Talk.Thinking(label ?? heard);
+                 answer = answerTurn;
+                 bool[] shown = { false };
+@@ -7030,7 +7139,7 @@ namespace CapriDesktop
+                     if (ticket != asking || shown[0]) return;
+                     shown[0] = true;
+                     PresentReply(ticket, heard, said, 0, after, following, input, answer, () => TypeAlong(said, ticket), null, label);
+-                }, TimeSpan.FromMilliseconds(speaker is OwnedSpeaker ? 95000 : VoiceWait));
++                }, TimeSpan.FromMilliseconds(speaker is OwnedSpeaker || speaker is OmniVoiceSpeaker ? 120000 : VoiceWait));
+                 ThreadPool.QueueUserWorkItem(delegate
+                 {
+                     byte[] wav = null;
+@@ -7057,6 +7166,36 @@ namespace CapriDesktop
+             finally { if (!following) RemoteEnd(phone); }
+         }
+ 
++        private static string[] SplitSpeechSentences(string text)
++        {
++            string clean = (text ?? "").Trim();
++            if (clean.Length < 45) return new[] { clean };
++            var parts = new List<string>();
++            int start = 0;
++            for (int i = 0; i < clean.Length; i++)
++            {
++                char c = clean[i];
++                int len = i - start + 1;
++                bool sentenceEnd = (c == '.' || c == '!' || c == '?') && (i + 1 == clean.Length || char.IsWhiteSpace(clean[i + 1]));
++                bool clauseEnd = len >= 75 && (c == ',' || c == ';' || c == ':' || c == '—') && (i + 1 < clean.Length && char.IsWhiteSpace(clean[i + 1]));
++                if (!sentenceEnd && !clauseEnd) continue;
++                if (sentenceEnd && len < 14 && i + 1 < clean.Length) continue;
++                string seg = clean.Substring(start, len).Trim();
++                if (seg.Length > 0) parts.Add(seg);
++                start = i + 1;
++            }
++            if (start < clean.Length)
++            {
++                string tail = clean.Substring(start).Trim();
++                if (tail.Length > 0)
++                {
++                    if (parts.Count > 0 && tail.Length < 14) parts[parts.Count - 1] += " " + tail;
++                    else parts.Add(tail);
++                }
++            }
++            return parts.Count > 0 ? parts.ToArray() : new[] { clean };
++        }
++
+         private static string Mac(string problem) { return problem == Voice.Rejected ? "ElevenLabs rejected the key. Paste a new one under Mainframe > VOICE." : problem; }
+ 
+         private string KeyFile { get { return Path.Combine(Program.Smoke ?? folder, "voice-key"); } }
+@@ -7106,11 +7245,10 @@ namespace CapriDesktop
+                     try { File.Delete(temp); } catch (Exception) { }
+                     return true;
+                 }
+-                FileStreamOptions options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write };
+-                if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
++                FileStreamOptions options = PortablePaths.PrivateWriteOptions(temp);
+                 using (FileStream stream = new FileStream(temp, options))
+                 {
+-                    if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(stream.SafeFileHandle, UnixFileMode.UserRead | UnixFileMode.UserWrite);
++                    PortablePaths.EnsurePrivateFile(stream.SafeFileHandle, temp);
+                     using (StreamWriter writer = new StreamWriter(stream)) writer.Write(address + "\n" + (key ?? "") + "\n");
+                 }
+                 File.Move(temp, path, true);
+@@ -7365,6 +7503,7 @@ namespace CapriDesktop
+             {
+                 string picked = Speakers.Known(Saved.VoiceProvider);
+                 string quiet = Speaks ? "speaking" : "quiet";
++                if (Speakers.IsBuiltInLocal(picked)) return omniVoice.Engine + " | " + omniVoice.ActiveVoiceLabel + " | " + (omniVoice.Running ? "running" : "stopped") + " | " + quiet;
+                 if (picked == Speakers.Owned) return "retained local voice | " + quiet;
+                 if (picked == Speakers.Off) return "off | no voice | " + quiet;
+                 if (picked == Speakers.Local) return "local " + LocalWhere + " | " + (string.IsNullOrEmpty(localVoice.Speaker) ? "server's voice" : localVoice.Speaker) + " | " + quiet;
+@@ -7388,7 +7527,10 @@ namespace CapriDesktop
+             picked = Speakers.Known(picked);
+             if (picked == Saved.VoiceProvider) return;
+             CancelSpeech();
++            if (Speakers.IsBuiltInLocal(picked)) omniVoice.SetEngine(picked);
++            else omniVoice.Shutdown();
+             Saved.VoiceProvider = picked;
++            SyncVoicePersona();
+             voiceProblem = null;
+             Save();
+         }
+@@ -7576,7 +7718,7 @@ namespace CapriDesktop
+         internal void SetSpeak(bool on)
+         {
+             Saved.Silent = !on;
+-            if (!on) CancelSpeech();
++            if (!on) { CancelSpeech(); omniVoice.Shutdown(); }
+             Save();
+         }
+ 
+@@ -7665,6 +7807,11 @@ namespace CapriDesktop
+                 voiceMenu.Items.Add(new MenuItem { Header = "Tone and layers come from your retained profile.", IsEnabled = false });
+                 return;
+             }
++            if (Speakers.IsBuiltInLocal(picked))
++            {
++                RefreshOmniVoice();
++                return;
++            }
+             if (picked == Speakers.Local)
+             {
+                 RefreshLocalVoice();
+@@ -7719,6 +7866,161 @@ namespace CapriDesktop
+             if (voiceProblem != null) voiceMenu.Items.Add(new MenuItem { Header = voiceProblem, IsEnabled = false });
+         }
+ 
++        private void RefreshOmniVoice()
++        {
++            MenuItem speak = new MenuItem { Header = "Speak replies (" + omniVoice.EngineDisplayName + ")", ToggleType = MenuItemToggleType.CheckBox, IsChecked = Speaks, IsEnabled = omniVoice.Ready };
++            speak.Click += Guarded(delegate { SetSpeak(Saved.Silent); });
++            voiceMenu.Items.Add(speak);
++            string personaPath = VoicePersonaFile(Saved.OmniVoiceName);
++            string personaLabel = personaPath != null
++                ? "Use " + Saved.OmniVoiceName + "'s personality (off = Capri)"
++                : "Use voice's personality (no .personality.md for this voice)";
++            MenuItem personaToggle = new MenuItem { Header = personaLabel, ToggleType = MenuItemToggleType.CheckBox, IsChecked = Saved.VoicePersona };
++            personaToggle.Click += Guarded(delegate { SetVoicePersona(!Saved.VoicePersona); });
++            voiceMenu.Items.Add(personaToggle);
++            string state = !omniVoice.Ready ? "Setup missing: worker.py or Python not found" : omniVoice.Running ? "Worker: running (unloads when Voice is off)" : "Worker: off (starts automatically when speaking)";
++            voiceMenu.Items.Add(new MenuItem { Header = state, IsEnabled = false });
++            voiceMenu.Items.Add(new Separator());
++
++            string current = (Saved.OmniVoiceName ?? "").Trim();
++            bool isDefault = current.Length == 0 || string.Equals(current, "default", StringComparison.OrdinalIgnoreCase);
++            MenuItem defItem = new MenuItem { Header = "Default (Voice Design)", ToggleType = MenuItemToggleType.Radio, GroupName = "omnivoice", IsChecked = isDefault };
++            defItem.Click += Guarded(delegate { ChooseOmniVoice(null); });
++            voiceMenu.Items.Add(defItem);
++
++            foreach (OmniVoiceEntry entry in omniVoice.ListVoices())
++            {
++                string voiceName = entry.Name;
++                string tag = entry.Cached ? " [snapshot]" : " [clip]";
++                MenuItem pick = new MenuItem
++                {
++                    Header = voiceName + tag,
++                    ToggleType = MenuItemToggleType.Radio,
++                    GroupName = "omnivoice",
++                    IsChecked = !isDefault && string.Equals(current, voiceName, StringComparison.OrdinalIgnoreCase)
++                };
++                pick.Click += Guarded(delegate { ChooseOmniVoice(voiceName); });
++                voiceMenu.Items.Add(pick);
++            }
++
++            voiceMenu.Items.Add(new Separator());
++            MenuItem clone = new MenuItem { Header = "Clone voice from audio file...", IsEnabled = omniVoice.Ready };
++            clone.Click += Guarded(delegate { AskOmniVoiceClone(); });
++            voiceMenu.Items.Add(clone);
++
++            MenuItem openDir = new MenuItem { Header = "Open voices folder" };
++            openDir.Click += Guarded(delegate { OpenOmniVoicesFolder(); });
++            voiceMenu.Items.Add(openDir);
++
++            MenuItem test = new MenuItem { Header = "Test voice", IsEnabled = Speaks };
++            test.Click += Guarded(delegate { HearStyle(); });
++            voiceMenu.Items.Add(test);
++
++            if (omniVoice.Running)
++            {
++                MenuItem stop = new MenuItem { Header = "Stop OmniVoice worker now" };
++                stop.Click += Guarded(delegate { omniVoice.Shutdown(); });
++                voiceMenu.Items.Add(stop);
++            }
++
++            if (voiceProblem != null) voiceMenu.Items.Add(new MenuItem { Header = voiceProblem, IsEnabled = false });
++        }
++
++        internal void ChooseOmniVoice(string name)
++        {
++            string clean = (name ?? "").Trim();
++            if (clean.Length == 0 || string.Equals(clean, "default", StringComparison.OrdinalIgnoreCase)) clean = null;
++            omniVoice.VoiceName = Saved.OmniVoiceName = clean;
++            SyncVoicePersona();
++            voiceProblem = null;
++            Save();
++        }
++
++        internal string VoicePersonaFile(string voiceName)
++        {
++            string clean = (voiceName ?? "").Trim();
++            if (clean.Length == 0 || string.Equals(clean, "default", StringComparison.OrdinalIgnoreCase)) return null;
++            try
++            {
++                string path = Path.Combine(omniVoice.VoicesFolder, clean + ".personality.md");
++                return File.Exists(path) ? path : null;
++            }
++            catch (Exception) { return null; }
++        }
++
++        internal void SyncVoicePersona()
++        {
++            if (Saved.VoicePersona && Speakers.IsBuiltInLocal(Speakers.Known(Saved.VoiceProvider)))
++            {
++                string path = VoicePersonaFile(Saved.OmniVoiceName);
++                if (path != null)
++                {
++                    Brain.VoicePersonalityPath = path;
++                    Brain.VoicePersonalityName = Saved.OmniVoiceName;
++                    return;
++                }
++            }
++            Brain.VoicePersonalityPath = null;
++            Brain.VoicePersonalityName = null;
++        }
++
++        internal void SetVoicePersona(bool on)
++        {
++            Saved.VoicePersona = on;
++            SyncVoicePersona();
++            Save();
++        }
++
++        private void OpenOmniVoicesFolder()
++        {
++            try
++            {
++                string dir = omniVoice.VoicesFolder;
++                Directory.CreateDirectory(dir);
++                if (OperatingSystem.IsLinux()) Limbs.Launch("xdg-open", new[] { dir });
++                else if (OperatingSystem.IsMacOS()) Limbs.Launch("open", new[] { dir });
++                else Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true });
++            }
++            catch (Exception error)
++            {
++                Talk.Answer("(voices folder)", "Couldn't open voices folder: " + error.Message);
++            }
++        }
++
++        internal void AskOmniVoiceClone()
++        {
++            ComeBack();
++            Talk.AskFor("(clone voice)", "Paste the full path to a short audio clip (.wav/.mp3/.flac) to clone:", delegate(string typed)
++            {
++                string path = (typed ?? "").Trim().Trim('"', '\'');
++                if (path.Length == 0) return;
++                if (!File.Exists(path)) { Talk.Answer("(clone voice)", "I can't find that audio file: " + path); return; }
++                string fallbackName = Path.GetFileNameWithoutExtension(path);
++                if (string.IsNullOrWhiteSpace(fallbackName)) fallbackName = "voice";
++                Talk.AskFor("(voice name)", "What should I name this voice? (Type '-' to use '" + fallbackName + "')", delegate(string nameTyped)
++                {
++                    string chosen = (nameTyped ?? "").Trim();
++                    if (chosen.Length == 0 || chosen == "-") chosen = fallbackName;
++                    Talk.Thinking("(cloning '" + chosen + "' snapshot...)");
++                    ThreadPool.QueueUserWorkItem(delegate
++                    {
++                        string savedName = null;
++                        string problem = null;
++                        try { savedName = omniVoice.CreateSnapshot(path, chosen); }
++                        catch (Exception error) { problem = error.Message; }
++                        Dispatcher.UIThread.Post(delegate
++                        {
++                            if (problem != null) { voiceProblem = problem; Talk.Answer("(clone voice)", "Couldn't clone voice: " + problem); return; }
++                            ChooseOmniVoice(savedName);
++                            if (Saved.VoiceProvider != Speakers.OmniVoice) SetVoiceProvider(Speakers.OmniVoice);
++                            if (Saved.Silent) SetSpeak(true);
++                            Talk.Answer("(clone voice)", "Saved voice snapshot '" + savedName + "' to data/voices/ and switched to it.");
++                        });
++                    });
++                });
++            });
++        }
++
+         private void RefreshLocalVoice()
+         {
+             MenuItem speak = new MenuItem { Header = "Speak replies", ToggleType = MenuItemToggleType.CheckBox, IsChecked = Speaks, IsEnabled = localVoice.Ready };
+@@ -7840,6 +8142,8 @@ namespace CapriDesktop
+             [DataMember] internal string LocalVoiceFormat;
+             [DataMember] internal string FishVoiceId;
+             [DataMember] internal string OpenAiVoiceId;
++            [DataMember] internal string OmniVoiceName;
++        [DataMember] internal bool VoicePersona;
+             [DataMember] internal string BrainServer;
+             [DataMember] internal string ServerModel;
+             [DataMember] internal int MainframeSize;
+@@ -7961,6 +8265,8 @@ namespace CapriDesktop
+             saved.LocalVoiceFormat = newer.LocalVoiceFormat;
+             saved.FishVoiceId = newer.FishVoiceId;
+             saved.OpenAiVoiceId = newer.OpenAiVoiceId;
++            saved.OmniVoiceName = newer.OmniVoiceName;
++            saved.VoicePersona = newer.VoicePersona;
+             saved.BrainServer = newer.BrainServer;
+             saved.ServerModel = newer.ServerModel;
+             saved.MainframeSize = FrameSize(newer.MainframeSize);
+@@ -7996,7 +8302,7 @@ namespace CapriDesktop
+         {
+             return new NewSettings { PlanKind = saved.PlanKind, ClaudePlanModel = saved.ClaudePlanModel, NetOff = saved.NetOff, NetSeen = saved.NetSeen, Offline = saved.Offline, PointsOff = saved.PointsOff, CrashReports = saved.CrashReports,
+                 MaxUntil = saved.MaxUntil, MaxKind = saved.MaxKind, MaxCode = saved.MaxCode, MaxBrain = saved.MaxBrain,
+-                NoChimes = saved.NoChimes, NoChimeSent = saved.NoChimeSent, NoChimeHeard = saved.NoChimeHeard, NoChimeListening = saved.NoChimeListening, ChimeVolume = saved.ChimeVolume, ChimeSet = saved.ChimeSet, VoiceProvider = saved.VoiceProvider, LocalVoiceUrl = saved.LocalVoiceUrl, LocalVoiceModel = saved.LocalVoiceModel, LocalVoiceName = saved.LocalVoiceName, LocalVoiceFormat = saved.LocalVoiceFormat, FishVoiceId = saved.FishVoiceId, OpenAiVoiceId = saved.OpenAiVoiceId, BrainServer = saved.BrainServer, ServerModel = saved.ServerModel,
++                NoChimes = saved.NoChimes, NoChimeSent = saved.NoChimeSent, NoChimeHeard = saved.NoChimeHeard, NoChimeListening = saved.NoChimeListening, ChimeVolume = saved.ChimeVolume, ChimeSet = saved.ChimeSet, VoiceProvider = saved.VoiceProvider, LocalVoiceUrl = saved.LocalVoiceUrl, LocalVoiceModel = saved.LocalVoiceModel, LocalVoiceName = saved.LocalVoiceName, LocalVoiceFormat = saved.LocalVoiceFormat, FishVoiceId = saved.FishVoiceId, OpenAiVoiceId = saved.OpenAiVoiceId, OmniVoiceName = saved.OmniVoiceName, VoicePersona = saved.VoicePersona, BrainServer = saved.BrainServer, ServerModel = saved.ServerModel,
+                 MainframeSize = saved.MainframeSize, MainframeColours = saved.MainframeColours, AdvancedSettings = saved.AdvancedSettings, MemorySize = saved.MemorySize, ReplyLength = saved.ReplyLength, BrainTier = saved.BrainTier, NoAi = saved.NoAi, BrainProvider = saved.BrainProvider, ProviderModels = saved.ProviderModels, ProviderEndpoints = saved.ProviderEndpoints, FreeModel = saved.FreeModel, PaidModel = saved.PaidModel, SpeechModel = saved.SpeechModel,
+                 CareSwitches = saved.CareSwitches, CareTimes = saved.CareTimes, CareNight = saved.CareNight, NoHeadPats = saved.NoHeadPats, LegacyStand = saved.LegacyStand, NoFollowUps = saved.NoFollowUps, NoKeepAwake = saved.NoKeepAwake, ListenCapriHold = saved.ListenCapriHold, ListenCapriHoldContext = saved.ListenCapriHoldContext, Vault = saved.Vault, NoHuskVerbosity = saved.NoHuskVerbosity, HuskMode = saved.HuskMode, ThinkingPicks = saved.ThinkingPicks, MusicApp = saved.MusicApp, Lite = saved.Lite, LiteWatch = saved.LiteWatch, LiteChecklist = saved.LiteChecklist, PngOnly = saved.PngOnly, LiteBefore = saved.LiteBefore?.Copy(), RemoteOn = saved.RemoteOn, RemoteHost = string.IsNullOrWhiteSpace(saved.RemoteHost) ? RemoteLink.DefaultHost : saved.RemoteHost, HistoryRetention = saved.HistoryRetention ?? saved.SidecarHistoryRetention };
+         }
