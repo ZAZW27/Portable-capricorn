@@ -1,0 +1,40 @@
+diff --git a/cross/Talk.cs b/cross/Talk.cs
+index 3a0e83d5..c1767c9e 100644
+--- a/cross/Talk.cs
++++ b/cross/Talk.cs
+@@ -342,6 +342,7 @@ namespace CapriDesktop
+ 
+         public override void Render(DrawingContext context)
+         {
++            context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
+             TopLevel top = TopLevel.GetTopLevel(this);
+             double s = Scale > 0 ? Scale : top != null ? top.RenderScaling : 1;
+             double shrink = Scale > 0 ? 1 : 1 / s;
+@@ -773,7 +774,14 @@ namespace CapriDesktop
+             Look.HideOnClose(this, Hide);
+             face.PointerMoved += delegate(object sender, PointerEventArgs e) { Hover(Part(e.GetPosition(face).X)); };
+             face.PointerExited += delegate { Hover(0); };
+-            face.PointerReleased += delegate(object sender, PointerReleasedEventArgs e) { if (e.InitialPressMouseButton == MouseButton.Left) Press(Part(e.GetPosition(face).X)); };
++            face.PointerPressed += delegate(object sender, PointerPressedEventArgs e)
++            {
++                if (e.GetCurrentPoint(face).Properties.IsLeftButtonPressed)
++                {
++                    e.Handled = true;
++                    Press(Part(e.GetPosition(face).X));
++                }
++            };
+         }
+ 
+         internal bool Over { get { return face.IsPointerOver; } }
+@@ -1044,8 +1052,10 @@ namespace CapriDesktop
+         private void UpdatePill(double now)
+         {
+             bool allowed = !pet.Busy;
+-            if (allowed && (pet.Hovered || (Pill.IsVisible && Pill.Over) || Typer.IsVisible || reply != null || thinking)) pillUntil = Math.Max(pillUntil, now + 1.5);
++            bool over = Pill.IsVisible && Pill.Over;
++            if (allowed && (pet.Hovered || over || Typer.IsVisible || reply != null || thinking)) pillUntil = Math.Max(pillUntil, now + 3.0);
+             if (!allowed || now > pillUntil) { if (Pill.IsVisible) Pill.Hide(); return; }
++            if (over) return;
+             double scale = pet.DesktopScaling;
+             PixelPoint feet = pet.FeetPoint;
+             int top = Math.Min(feet.Y + (int)(2 * scale), pet.Area.Bottom - (int)Math.Ceiling(Pill.Tall * scale) - 2);
