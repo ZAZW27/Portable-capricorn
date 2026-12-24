@@ -1,0 +1,13 @@
+diff --git a/cross/MainframeMods.cs b/cross/MainframeMods.cs
+index b87a32ae..b4ad741a 100644
+--- a/cross/MainframeMods.cs
++++ b/cross/MainframeMods.cs
+@@ -16,7 +16,7 @@ namespace CapriDesktop
+     internal sealed partial class Mainframe
+     {
+         private const int ModRows = 3, ModRowTop = 370, ModRowHeight = 62, ModListHead = 312;
+-        private static readonly string ModDownloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Capri", "mod-downloads");
++        private static string ModDownloads { get { return Path.Combine(PortablePaths.DataFolder, "mod-downloads"); } }
+         private NeonButton modsKey, modUpdate, modBack, modNext;
+         private NeonCaption modStatus, modEmpty, modNoMatch, modPage;
+         private NeonEntry modSearch;
