@@ -1,0 +1,13 @@
+diff --git a/cross/CompanionCli.cs b/cross/CompanionCli.cs
+index 5639759b..ccf450eb 100644
+--- a/cross/CompanionCli.cs
++++ b/cross/CompanionCli.cs
+@@ -16,7 +16,7 @@ namespace CapriDesktop
+                 Console.Error.WriteLine("Use --companion state, say, quiet, react, guard, ambient or show.");
+                 return 2;
+             }
+-            string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Capri");
++            string folder = PortablePaths.DataFolder;
+             string file = Path.Combine(folder, CompanionBridge.Discovery);
+             int port;
+             string token;
