@@ -1,0 +1,22 @@
+diff --git a/cross/CompanionBridge.cs b/cross/CompanionBridge.cs
+index e6877418..05163ef0 100644
+--- a/cross/CompanionBridge.cs
++++ b/cross/CompanionBridge.cs
+@@ -65,15 +65,10 @@ namespace CapriDesktop
+             string json = HuskJson.Write(HuskJson.Map("version", 1, "port", Port, "token", Token, "pid", Environment.ProcessId));
+             if (!OperatingSystem.IsWindows())
+             {
+-                FileStreamOptions options = new FileStreamOptions
+-                {
+-                    Mode = FileMode.Create,
+-                    Access = FileAccess.Write,
+-                    UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite
+-                };
++                FileStreamOptions options = PortablePaths.PrivateWriteOptions(file);
+                 using (FileStream stream = new FileStream(file, options))
+                 {
+-                    File.SetUnixFileMode(stream.SafeFileHandle, UnixFileMode.UserRead | UnixFileMode.UserWrite);
++                    PortablePaths.EnsurePrivateFile(stream.SafeFileHandle, file);
+                     using (StreamWriter writer = new StreamWriter(stream, new UTF8Encoding(false))) writer.Write(json);
+                 }
+                 return;
