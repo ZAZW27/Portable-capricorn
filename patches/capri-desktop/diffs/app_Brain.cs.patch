@@ -1,0 +1,68 @@
+diff --git a/app/Brain.cs b/app/Brain.cs
+index 6447a56e..1e668af2 100644
+--- a/app/Brain.cs
++++ b/app/Brain.cs
+@@ -502,7 +502,7 @@ namespace CapriDesktop
+         private static readonly int[] OmniBudgets = { 0, 0, 1024, 4096, 16384 };
+         private static readonly string[] Reserved = { "model", "messages", "system", "tools", "stream", "stream_options" };
+         private const string AlwaysThinks = "always thinks", NoLevels = "no thinking levels", OffAlready = "off by default", LowOrHigh = "Low or High only", OnOrOff = "on or off only", MediumOrHigh = "Medium or High only", NotKnown = "use Extra JSON", Declined = "turned down by this model";
+-        private const string Super = "nvidia/nemotron-3.5-super-vl-120b-a12b", Bolt = "nvidia/nemotron-3.5-bolt-e4b", Omni = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
++        private const string Super = "nvidia/nemotron-3.5-super-vl-120b-a12b", Bolt = "nvidia/nemotron-3.5-bolt-e4b", Omni = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", Lightning = "nvidia/nemotron-3.5-lightning-30b-a3b";
+         // A level a model turned down this session.
+         private static readonly HashSet<string> declined = new HashSet<string>();
+ 
+@@ -528,7 +528,7 @@ namespace CapriDesktop
+             lock (declined) if (declined.Contains(kind + "|" + id + "|" + level)) return Declined;
+             if (kind == "openai") return OpenAiWhy(id, level);
+             if (kind == "anthropic") return ClaudeWhy(id, level);
+-            if (kind == "google") return level == Off && !Regex.IsMatch(id, @"^(models/)?gemini-2\.5-flash") ? AlwaysThinks : null;
++            if (kind == "google") return level == Off && !Regex.IsMatch(id, @"^(models/)?gemini-[\d.]+-flash") ? AlwaysThinks : null;
+             if (kind == "deepseek") return level == Medium ? LowOrHigh : null;
+             if (kind == "kimi") return KimiWhy(id, level);
+             if (kind == "nvidia") return NvidiaWhy(id, level);
+@@ -561,7 +561,7 @@ namespace CapriDesktop
+ 
+         private static string NvidiaWhy(string id, int level)
+         {
+-            if (id == Super) return level == Medium ? LowOrHigh : null;
++            if (id == Super || id == Lightning) return level == Medium ? LowOrHigh : null;
+             if (id == Bolt) return level == Off || level == High ? null : OnOrOff;
+             if (id == Omni) return null;
+             if (id.StartsWith("openai/gpt-oss-", StringComparison.Ordinal)) return level == Off ? AlwaysThinks : null;
+@@ -962,6 +962,8 @@ namespace CapriDesktop
+ 
+         internal const string PersonalityName = "personality.md";
+         internal static string PersonalityPath;
++        internal static string VoicePersonalityPath;
++        internal static string VoicePersonalityName;
+         internal const string PersonalityHead =
+             "<!--\n" +
+             "personality.md: who Capri is and how she talks. Rewrite any of it and save, and her next reply uses it. No restart.\n" +
+@@ -989,7 +991,7 @@ namespace CapriDesktop
+         internal static string Personality { get { CompanionInfo pack = CompanionPack.Active; if (pack != null) return pack.Personality; string note; return ReadPersonality(out note); } }
+ 
+         // "" when all's well, otherwise what Mainframe says about it: lines it skipped, its length or that it can't be read.
+-        internal static string PersonalityNote { get { CompanionInfo pack = CompanionPack.Active; if (pack != null) return pack.Name + "'s own personality is on"; string note; ReadPersonality(out note); return note; } }
++        internal static string PersonalityNote { get { if (!string.IsNullOrEmpty(VoicePersonalityPath) && File.Exists(VoicePersonalityPath)) return (VoicePersonalityName ?? "Voice") + "'s personality is on"; CompanionInfo pack = CompanionPack.Active; if (pack != null) return pack.Name + "'s own personality is on"; string note; ReadPersonality(out note); return note; } }
+ 
+         internal static bool PersonalityYours { get { return Personality != DefaultPersonality; } }
+ 
+@@ -1000,7 +1002,7 @@ namespace CapriDesktop
+         // gives her default.
+         private static string ReadPersonality(out string note)
+         {
+-            string path = PersonalityPath;
++            string path = !string.IsNullOrEmpty(VoicePersonalityPath) && File.Exists(VoicePersonalityPath) ? VoicePersonalityPath : PersonalityPath;
+             note = "";
+             if (path == null) return DefaultPersonality;
+             try
+@@ -4103,7 +4105,8 @@ namespace CapriDesktop
+ 
+         private static int Usable(ThinkingPick pick, string kind, string model)
+         {
+-            return pick == null || LevelWhy(kind, model, pick.Level, false) != null ? ThinkingLevels.Default : Math.Max(ThinkingLevels.Default, Math.Min(ThinkingLevels.High, pick.Level));
++            if (pick == null) return LevelWhy(kind, model, ThinkingLevels.Off, false) == null ? ThinkingLevels.Off : ThinkingLevels.Default;
++            return LevelWhy(kind, model, pick.Level, false) != null ? ThinkingLevels.Default : Math.Max(ThinkingLevels.Default, Math.Min(ThinkingLevels.High, pick.Level));
+         }
+ 
+         private static string LevelWhy(string kind, string model, int level, bool code) { return ThinkingLevels.Why(kind, model, level, code, kind == "openrouter" ? Listed(kind, model) : null); }
