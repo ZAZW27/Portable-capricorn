@@ -1,0 +1,13 @@
+diff --git a/cross/Pet.Native.cs b/cross/Pet.Native.cs
+index 81785a00..de7e625a 100644
+--- a/cross/Pet.Native.cs
++++ b/cross/Pet.Native.cs
+@@ -56,7 +56,7 @@ namespace CapriDesktop
+         private MenuItem voiceStyle;
+         internal bool RetainedVoice { get { return Speakers.Known(Saved.VoiceProvider) == Speakers.Owned; } }
+         private bool SpeechCurrent(ISpeaker speaker, int ticket) { return ticket == speechGeneration && ReferenceEquals(speaker, Speaker) && Speaks; }
+-        private void CancelSpeech() { speechGeneration++; ownedVoice.Cancel(); voice.Stop(); }
++        private void CancelSpeech() { speechGeneration++; ownedVoice.Cancel(); omniVoice.Cancel(); voice.Stop(); }
+         private void LeavePlan() { TerminalJobs.StopAll(); CancelAccountConnection(); Brain.Provider?.Cancel(); Brain.Provider = null; Saved.NativePlan = false; }
+         private readonly OwnedSpeaker ownedVoice = new OwnedSpeaker();
+ 
