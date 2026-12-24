@@ -1,0 +1,13 @@
+diff --git a/cross/Program.cs b/cross/Program.cs
+index 3ef1a13f..3e9c329b 100644
+--- a/cross/Program.cs
++++ b/cross/Program.cs
+@@ -68,7 +68,7 @@ namespace CapriDesktop
+                 lastCrashAt = Environment.TickCount;
+                 try
+                 {
+-                    if (Brain.LogPath == null) Brain.LogPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Capri", "errors.txt");
++                    if (Brain.LogPath == null) Brain.LogPath = Path.Combine(PortablePaths.DataFolder, "errors.txt");
+                     Directory.CreateDirectory(Path.GetDirectoryName(Brain.LogPath));
+                 }
+                 catch (IOException) { }
