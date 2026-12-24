@@ -1,0 +1,13 @@
+diff --git a/cross/PlanBrain.cs b/cross/PlanBrain.cs
+index 9f326f62..3aaa0119 100644
+--- a/cross/PlanBrain.cs
++++ b/cross/PlanBrain.cs
+@@ -30,7 +30,7 @@ namespace CapriDesktop
+         private string Account()
+         {
+             string path = Path.Combine(accounts, "active.json");
+-            if (new FileInfo(path).LinkTarget != null || (File.GetUnixFileMode(path) & (UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.OtherRead | UnixFileMode.OtherWrite)) != 0)
++            if (new FileInfo(path).LinkTarget != null || !PortablePaths.IsPrivateMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite))
+                 throw new BrainException("The account reference must be private and cannot be a link.");
+             using JsonDocument record = JsonDocument.Parse(File.ReadAllText(path));
+             string id = record.RootElement.GetProperty("account").GetString();
