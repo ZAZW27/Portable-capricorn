@@ -1,0 +1,24 @@
+diff --git a/cross/NativeAccount.cs b/cross/NativeAccount.cs
+index 0c2f3984..c5cbd471 100644
+--- a/cross/NativeAccount.cs
++++ b/cross/NativeAccount.cs
+@@ -197,8 +197,8 @@ namespace CapriDesktop
+         {
+             string directory = Path.Combine(folder, "accounts-native");
+             if (new DirectoryInfo(directory).LinkTarget != null) throw new IOException("The native account directory cannot be a link.");
+-            Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+-            if ((File.GetUnixFileMode(directory) & (UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.OtherRead | UnixFileMode.OtherWrite)) != 0)
++            PortablePaths.CreatePrivateDirectory(directory);
++            if (!PortablePaths.IsPrivateMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute))
+                 throw new IOException("The native account directory must be private.");
+             string marker = Path.Combine(directory, "native-owner-v1");
+             if (new FileInfo(marker).LinkTarget != null) throw new IOException("The native owner marker cannot be a link.");
+@@ -206,7 +206,7 @@ namespace CapriDesktop
+             {
+                 using FileStream output = new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                 output.Write(System.Text.Encoding.UTF8.GetBytes("Native Capri credential owner v1\n"));
+-                File.SetUnixFileMode(marker, UnixFileMode.UserRead | UnixFileMode.UserWrite);
++                PortablePaths.EnsurePrivateFile(marker);
+             }
+             else if (File.ReadAllText(marker) != "Native Capri credential owner v1\n") throw new IOException("Unknown native credential owner.");
+             return directory;
