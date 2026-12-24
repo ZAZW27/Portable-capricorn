@@ -1,0 +1,22 @@
+diff --git a/app/FileKeeper.cs b/app/FileKeeper.cs
+index db65969a..ffcdc47f 100644
+--- a/app/FileKeeper.cs
++++ b/app/FileKeeper.cs
+@@ -649,11 +649,17 @@ namespace CapriDesktop
+ #if CROSS
+             string home = Home();
+             if (!string.IsNullOrEmpty(home) && Under(full, home) && full.Substring(home.TrimEnd('/').Length).TrimStart('/').StartsWith(".", StringComparison.Ordinal)) return "a hidden settings folder";
++            if (Regex.IsMatch(full, @"[\\/](?:\$Recycle\.Bin|System Volume Information)(?:[\\/]|$)", RegexOptions.IgnoreCase)) return "a system folder";
+ #else
+             if (Regex.IsMatch(full, @"^[A-Za-z]:[\\/](?:\$Recycle\.Bin|System Volume Information|Recovery|Config\.Msi)(?:[\\/]|$)", RegexOptions.IgnoreCase)) return "a system folder";
+ #endif
+             foreach (string folder in SystemFolders())
++            {
++#if CROSS
++                if (folder == "/run" && Under(full, "/run/media")) continue;
++#endif
+                 if (Same(full, folder) || Under(full, folder)) return "a system or app folder";
++            }
+             if (Regex.IsMatch(full, @"[\\/]\.git(?:[\\/]|$)")) return "a code repository's own files";
+             return null;
+         }
