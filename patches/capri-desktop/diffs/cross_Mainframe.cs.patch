@@ -1,0 +1,114 @@
+diff --git a/cross/Mainframe.cs b/cross/Mainframe.cs
+index 8ee33545..54645802 100644
+--- a/cross/Mainframe.cs
++++ b/cross/Mainframe.cs
+@@ -394,11 +394,11 @@ namespace CapriDesktop
+         private readonly NeonCaption hearingNote;
+         private readonly NeonButton[] hearingFixes = new NeonButton[2];
+         private readonly NeonSwitch nameToggle;
+-        private readonly NeonButton more, advanced, minimize, close, brainPower, changeBrain, setup, refresh, voiceConnect, customVoice, showHide;
++        private readonly NeonButton more, advanced, minimize, close, brainPower, changeBrain, thinkToggle, setup, refresh, voiceConnect, customVoice, omniPersona, omniClone, showHide;
+         private readonly NeonCaption build;
+         private readonly Dictionary<NeonEntry, string> entries = new Dictionary<NeonEntry, string>();
+         private readonly NeonRung[] voices = new NeonRung[4];
+-        private readonly NeonPicker models, voicePicker, speechModels;
++        private readonly NeonPicker models, voicePicker, speechModels, localEnginePicker, omniPicker;
+         private readonly NeonPicker huskMode;
+         private readonly NeonCaption huskLabel;
+         private readonly NeonPicker thinkingLevel;
+@@ -459,7 +459,9 @@ namespace CapriDesktop
+             brainPower = Key("Turn off", 198, 56, 76, 20, () => pet.SetNoAi(!pet.MainframeNoAi));
+             changeBrain = Key("Change", 280, 56, 76, 20, OpenBrain); changeBrain.Accent = MainframeTheme.Cyan;
+             AutomationProperties.SetName(changeBrain, "Change her brain");
+-            brainName = Caption("", 28, 82, 328, 20, MainframeTheme.White, 44.0 / 3, true); brainName.Ellipsis = true;
++            brainName = Caption("", 28, 82, 226, 20, MainframeTheme.White, 44.0 / 3, true); brainName.Ellipsis = true;
++            thinkToggle = Key("Think: OFF", 260, 80, 96, 22, () => { pet.ToggleThinking(); Sync(); });
++            items[items.Count - 1].When = () => !pet.MainframeNoAi && pet.Brain.ThinkingOpen;
+             brainNote = Caption("", 28, 104, 328, 24, MainframeTheme.Faint); brainNote.Ellipsis = true;
+             models = Picker("Brain model", 28, 136, 244, () => Array.IndexOf(pet.MainframeModels, pet.Brain.Model), i => { if (i >= models.Choices.Length) return; if (i == models.Choices.Length - 1 && LocalOllama) pet.AskPull(); else pet.MainframePickListedModel(models.Choices[i]); }); models.Ellipsis = true;
+             refresh = Key("Refresh", 280, 136, 76, 28, pet.MainframeRefresh);
+@@ -469,15 +471,18 @@ namespace CapriDesktop
+             Caption("3. Pick a model.", 28, 182, 328, 18, MainframeTheme.Faint);
+             Caption("Have Ollama? Open it, then press Refresh.", 28, 248, 328, 18, MainframeTheme.Faint, 12);
+             Section("VOICE", 0, 184);
+-            string[] voiceNames = { "OFF", "RETAINED LOCAL", "CUSTOM LOCAL", "CLOUD VOICE" };
+-            string[] voiceHints = { "Silent · text only", "Existing voice pack", "Your own model", "Needs a key" };
++            string[] voiceNames = { "OFF", "LOCAL TTS", "CUSTOM LOCAL", "CLOUD VOICE" };
++            string[] voiceHints = { "Silent · text only", "CosyVoice · GSV · Omni", "Your own server", "Needs a key" };
+             for (int i = 0; i < 4; i++)
+             {
+-                if (i == 1 && !OperatingSystem.IsLinux()) continue;
+                 int at = i;
+-                voices[i] = Add(new NeonRung { Text = voiceNames[i], Hint = voiceHints[i] }, 28, 208 + i * 24, i >= 2 ? 246 : 328, 23, voiceNames[i]);
++                voices[i] = Add(new NeonRung { Text = voiceNames[i], Hint = voiceHints[i] }, 28, 208 + i * 24, i == 1 ? 214 : i >= 2 ? 246 : 328, 23, voiceNames[i]);
+                 voices[i].Click += (_, _) => pet.MainframeVoiceModePick(at);
+             }
++            localEnginePicker = Picker("Local TTS engine", 246, 232, 110, () => pet.MainframeLocalTtsEngineIndex, i => { pet.PickLocalTtsEngine(i); Sync(); });
++            localEnginePicker.Height = 23;
++            localEnginePicker.Ellipsis = true;
++            localEnginePicker.Options(Pet.MainframeLocalTtsEngineNames);
+             Key("Set up", 276, 257, 80, 22, OpenServer);
+             Key("Setup guide", 276, 281, 80, 22, () => { if (Program.Smoke == null) Pet.Browse("https://elevenlabs.io/app/settings/api-keys"); });
+             Caption("ElevenLabs", 28, 310, 108, 28, MainframeTheme.Cyan);
+@@ -494,6 +499,10 @@ namespace CapriDesktop
+             voiceId.Box.LostFocus += (_, _) => Program.Guard(() => { if (voiceId.Box.Text != pet.Saved.VoiceId && !string.IsNullOrWhiteSpace(voiceId.Box.Text)) pet.ChooseVoice(voiceId.Box.Text.Trim()); });
+             customVoice = Key("Voice server", 28, 346, 328, 28, OpenServer); customVoice.Chevron = true; customVoice.Ellipsis = true;
+             MainframeTips.Explain(customVoice, "CUSTOM LOCAL");
++            omniPicker = Picker("OmniVoice voice", 28, 346, 152, () => Array.IndexOf(pet.MainframeOmniVoiceIds, pet.Saved.OmniVoiceName ?? ""), i => { pet.ChooseOmniVoice(pet.MainframeOmniVoiceIds[i]); Sync(); });
++            omniPicker.Ellipsis = true;
++            omniPersona = Key("Persona: Capri", 184, 346, 96, 28, () => { pet.ToggleVoicePersona(); Sync(); });
++            omniClone = Key("Clone...", 284, 346, 72, 28, () => { if (Program.Smoke == null) pet.MainframeCloneOmniVoice(); });
+             voiceNote = Caption("", 28, 499, 244, 22, MainframeTheme.Faint); voiceNote.Ellipsis = true;
+             var voiceTest = Key("Test voice", 280, 499, 76, 22, () => { if (Program.Smoke == null) pet.HearStyle(); });
+             items[items.Count - 1].When = () => pet.MainframeVoiceMode != 0;
+@@ -859,6 +868,7 @@ namespace CapriDesktop
+                 models.Options(choices.ToArray());
+                 voicePicker.Options(pet.MainframeVoices);
+                 speechModels.Options(pet.MainframeSpeechModels);
++                omniPicker.Options(pet.MainframeOmniVoiceNames);
+                 foreach (Action read in readers) read();
+                 RemoteView remote = pet.ReadRemote();
+                 remoteKey.Accent = remote.On ? MainframeTheme.Cyan : MainframeTheme.Rose;
+@@ -872,10 +882,18 @@ namespace CapriDesktop
+                 brainPower.Text = pet.MainframeNoAi ? "Turn on" : "Turn off";
+                 AutomationProperties.SetName(brainPower, pet.MainframeNoAi ? "Turn her brain back on" : "Turn her brain off");
+                 brainName.Text = pet.MainframeBrainName;
++                thinkToggle.Text = pet.MainframeThinkingOn ? "Think: ON" : "Think: OFF";
++                thinkToggle.Accent = pet.MainframeThinkingOn ? MainframeTheme.Cyan : MainframeTheme.Rose;
++                thinkToggle.Picked = pet.MainframeThinkingOn;
++                thinkToggle.InvalidateVisual();
+                 brainNote.Text = pet.MainframeBrainNote;
+                 voiceKey.Cue = pet.MainframeVoiceKey == null ? "ElevenLabs key" : "Key saved, ends " + Voice.Tail(pet.MainframeVoiceKey);
+                 voiceConnect.Text = pet.MainframeVoiceKey == null || !string.IsNullOrWhiteSpace(voiceKey.Box.Text) ? "Connect" : "Forget";
+-                voiceNote.Text = pet.MainframeVoiceProblem ?? (pet.MainframeVoiceMode == 0 ? "Silent · text only" : pet.MainframeVoiceMode == 1 ? (pet.MainframeRetainedVoiceReady ? "Retained local voice · existing profile" : "Retained local voice isn't configured · text only") : pet.MainframeVoiceMode == 2 ? "Local voice server" : pet.MainframeVoiceName ?? "Connect your ElevenLabs key.");
++                voiceNote.Text = pet.MainframeVoiceProblem ?? (pet.MainframeVoiceMode == 0 ? "Silent · text only" : pet.MainframeVoiceMode == 1 ? (!pet.MainframeOmniVoiceReady ? pet.MainframeLocalTtsEngineName + " not found" : pet.MainframeOmniVoiceRunning ? pet.MainframeLocalTtsEngineName + " · active (stops when Off)" : pet.MainframeLocalTtsEngineName + " · ready (starts on demand)") : pet.MainframeVoiceMode == 2 ? "Local voice server" : pet.MainframeVoiceName ?? "Connect your ElevenLabs key.");
++                omniPersona.Text = pet.MainframeVoicePersonaActive ? "Persona: " + (pet.Saved.OmniVoiceName ?? "Voice") : pet.MainframeVoicePersonaOn ? "Persona: Voice" : "Persona: Capri";
++                omniPersona.Accent = pet.MainframeVoicePersonaActive ? MainframeTheme.Cyan : MainframeTheme.Rose;
++                omniPersona.Picked = pet.MainframeVoicePersonaActive;
++                omniPersona.InvalidateVisual();
+                 if (nameListeningNote != null) nameListeningNote.Text = pet.NameListeningStatus;
+                 customVoice.Text = string.IsNullOrEmpty(pet.MainframeLocalModel) ? "Voice server" : pet.MainframeLocalModel;
+                 showHide.Text = pet.Away ? "Show Capri" : "Hide Capri";
+@@ -999,11 +1017,10 @@ namespace CapriDesktop
+                     if (item.Y == 138 || item.Y == 160 || item.Y == 182) show &= Expanded;
+                     if (control == models) show &= !Expanded && !pet.MainframeNoAi;
+                     if (control == refresh) { show &= !pet.MainframeNoAi; y = Expanded ? 212 : 136; }
+-                    bool below = control is NeonHead head && head.Text != "BRAIN" || item.Y >= 499 || Array.IndexOf(voices, control) >= 0 || item.Y == 257 || item.Y == 281 || item.Y == 310 || item.Y == 346;
++                    bool below = control is NeonHead head && head.Text != "BRAIN" || item.Y >= 499 || Array.IndexOf(voices, control) >= 0 || item.Y == 232 || item.Y == 257 || item.Y == 281 || item.Y == 310 || item.Y == 346;
+                     if (below)
+                     {
+                         y += shift;
+-                        if (!OperatingSystem.IsLinux() && item.Y >= 256) y -= 24;
+                         if (item.Y >= 499) y -= 117 + fold;
+                         // A section control starts five pixels above its authored band.
+                         // Move CAPRI's heading with its rows past the hearing line and the name controls.
+@@ -1014,7 +1031,8 @@ namespace CapriDesktop
+                     if (item.Y == 310) show &= voice == 3;
+                     if (item.Y == 346)
+                     {
+-                        if (control == customVoice) { show &= voice == 2; y -= 36; }
++                        if (control == omniPicker || control == omniPersona || control == omniClone) { show &= voice == 1; y -= 36; }
++                        else if (control == customVoice) { show &= voice == 2; y -= 36; }
+                         else show &= voice == 3 && pet.MainframeVoiceKey != null;
+                     }
+                 }
