@@ -1,0 +1,96 @@
+diff --git a/cross/Pet.Mainframe.cs b/cross/Pet.Mainframe.cs
+index 78bc7fce..74bdb7fb 100644
+--- a/cross/Pet.Mainframe.cs
++++ b/cross/Pet.Mainframe.cs
+@@ -288,7 +288,55 @@ namespace CapriDesktop
+         internal string MainframeProgress { get { return pulling ? Pulling : null; } }
+         internal bool MainframeInputSetup { get { return OperatingSystem.IsLinux() && !ComputerJobs.Supported && !(Program.Smoke == null ? InputReady() : fingers); } }
+         internal bool MainframeRetainedVoiceReady { get { return ownedVoice.Ready; } }
+-        internal int MainframeVoiceMode { get { return Saved.Silent || Speakers.Known(Saved.VoiceProvider) == Speakers.Off ? 0 : Speakers.Known(Saved.VoiceProvider) == Speakers.Local ? 2 : Speakers.Known(Saved.VoiceProvider) == Speakers.Owned ? 1 : 3; } }
++        internal bool MainframeOmniVoiceReady { get { return omniVoice.Ready; } }
++        internal bool MainframeOmniVoiceRunning { get { return omniVoice.Running; } }
++        internal string MainframeLocalTtsEngineName { get { return omniVoice.EngineDisplayName; } }
++        internal static readonly string[] MainframeLocalTtsEngineIds = { Speakers.CosyVoice, Speakers.OmniVoice, Speakers.GptSoVits };
++        internal static readonly string[] MainframeLocalTtsEngineNames = { "CosyVoice 3", "OmniVoice", "GPT-SoVITS" };
++        internal int MainframeLocalTtsEngineIndex
++        {
++            get
++            {
++                int i = Array.IndexOf(MainframeLocalTtsEngineIds, omniVoice.Engine);
++                return i >= 0 ? i : 0;
++            }
++        }
++        internal void PickLocalTtsEngine(int index)
++        {
++            if (index < 0 || index >= MainframeLocalTtsEngineIds.Length) return;
++            SetVoiceProvider(MainframeLocalTtsEngineIds[index]);
++            if (Saved.Silent) SetSpeak(true);
++        }
++        internal bool MainframeVoicePersonaOn { get { return Saved.VoicePersona; } }
++        internal bool MainframeVoicePersonaActive { get { return Saved.VoicePersona && Speakers.IsBuiltInLocal(Speakers.Known(Saved.VoiceProvider)) && VoicePersonaFile(Saved.OmniVoiceName) != null; } }
++        internal void ToggleVoicePersona() { SetVoicePersona(!Saved.VoicePersona); }
++        internal void CycleLocalTtsEngine()
++        {
++            string cur = Speakers.Known(Saved.VoiceProvider);
++            string next = cur == Speakers.CosyVoice ? Speakers.GptSoVits : cur == Speakers.GptSoVits ? Speakers.OmniVoice : Speakers.CosyVoice;
++            SetVoiceProvider(next);
++            if (Saved.Silent) SetSpeak(true);
++        }
++        internal int MainframeVoiceMode { get { return Saved.Silent || Speakers.Known(Saved.VoiceProvider) == Speakers.Off ? 0 : Speakers.IsBuiltInLocal(Speakers.Known(Saved.VoiceProvider)) || Speakers.Known(Saved.VoiceProvider) == Speakers.Owned ? 1 : Speakers.Known(Saved.VoiceProvider) == Speakers.Local ? 2 : 3; } }
++        internal string[] MainframeOmniVoiceIds
++        {
++            get
++            {
++                var ids = new List<string> { "" };
++                foreach (OmniVoiceEntry entry in omniVoice.ListVoices()) ids.Add(entry.Name);
++                return ids.ToArray();
++            }
++        }
++        internal string[] MainframeOmniVoiceNames
++        {
++            get
++            {
++                var names = new List<string> { "Default (Voice Design)" };
++                foreach (OmniVoiceEntry entry in omniVoice.ListVoices()) names.Add(entry.Cached ? entry.Name : entry.Name + " (clip)");
++                return names.ToArray();
++            }
++        }
++        internal void MainframeCloneOmniVoice() { AskOmniVoiceClone(); }
+         internal string MainframeUpdate { get { return updateChecking ? "Checking for updates..." : updateNote ?? UpdateNews ?? (updatePage == null ? "" : "An update is available."); } }
+         internal string MainframeLocalAddress { get { return localVoice.Url ?? ""; } }
+         internal string MainframeLocalModel { get { return localVoice.Model ?? ""; } }
+@@ -320,6 +368,20 @@ namespace CapriDesktop
+         internal void SetAdvancedSettings(bool on) { Saved.AdvancedSettings = on; Save(); }
+         internal void SetReplyLength(int index) { SetReplies(index <= 0 ? Brain.Wordiness : index == 1 ? 0 : 3); }
+         internal void SetThinking(int level) { if (Brain.SetThinking(level)) { Saved.ThinkingPicks = Brain.Picks; Save(); } }
++        internal bool MainframeThinkingOn { get { return Brain.ThinkingOpen && Brain.ThinkingLevel != ThinkingLevels.Off; } }
++        internal void ToggleThinking()
++        {
++            if (!Brain.ThinkingOpen) return;
++            if (Brain.ThinkingLevel != ThinkingLevels.Off)
++            {
++                if (Brain.ThinkingWhy(ThinkingLevels.Off) == null) SetThinking(ThinkingLevels.Off);
++            }
++            else
++            {
++                int target = Brain.ThinkingWhy(ThinkingLevels.Low) == null ? ThinkingLevels.Low : Brain.ThinkingWhy(ThinkingLevels.High) == null ? ThinkingLevels.High : ThinkingLevels.Default;
++                SetThinking(target);
++            }
++        }
+         // What's wrong with it, or null once it's saved for the brain she's on.
+         internal string SetThinkingExtra(string typed)
+         {
+@@ -425,7 +487,12 @@ namespace CapriDesktop
+         internal void MainframeVoiceModePick(int mode)
+         {
+             if (mode == 0) SetSpeak(false);
+-            else { SetVoiceProvider(mode == 1 ? Speakers.Owned : mode == 2 ? Speakers.Local : CloudProviderPick()); SetSpeak(true); }
++            else
++            {
++                string builtIn = Speakers.IsBuiltInLocal(Speakers.Known(Saved.VoiceProvider)) ? Speakers.Known(Saved.VoiceProvider) : Speakers.CosyVoice;
++                SetVoiceProvider(mode == 1 ? builtIn : mode == 2 ? Speakers.Local : CloudProviderPick());
++                SetSpeak(true);
++            }
+         }
+         internal void MainframeForgetVoice() { ForgetVoice(); Save(); }
+         internal void MainframeLoadVoices() { if (voices == null && Program.Smoke == null) ListVoices(); }
