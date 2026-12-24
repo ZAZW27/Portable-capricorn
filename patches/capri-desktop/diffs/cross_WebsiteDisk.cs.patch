@@ -1,0 +1,34 @@
+diff --git a/cross/WebsiteDisk.cs b/cross/WebsiteDisk.cs
+index 0bf37fbf..2a4b7459 100644
+--- a/cross/WebsiteDisk.cs
++++ b/cross/WebsiteDisk.cs
+@@ -18,8 +18,8 @@ namespace CapriDesktop
+                 if (create) directory.Create();
+                 return;
+             }
+-            if (create) Directory.CreateDirectory(directory.FullName, DirectoryModePrivate);
+-            if ((File.GetUnixFileMode(directory.FullName) & ~DirectoryModePrivate) != 0)
++            if (create) PortablePaths.CreatePrivateDirectory(directory.FullName);
++            if (!PortablePaths.IsPrivateMode(directory.FullName, DirectoryModePrivate))
+                 throw new IOException("Website checks storage must be private.");
+         }
+ 
+@@ -27,7 +27,7 @@ namespace CapriDesktop
+         {
+             Prepare(file, false);
+             using FileStream input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+-            if (!OperatingSystem.IsWindows() && (File.GetUnixFileMode(input.SafeFileHandle) & ~FileModePrivate) != 0)
++            if (!PortablePaths.IsPrivateMode(input.SafeFileHandle, file, FileModePrivate))
+                 throw new IOException("Website checks storage must be private.");
+             if (input.Length > 2 * 1024 * 1024) throw new IOException("Website checks storage is too large.");
+             byte[] bytes = new byte[input.Length];
+@@ -38,8 +38,7 @@ namespace CapriDesktop
+         internal static void Write(string file, string temp, byte[] bytes)
+         {
+             Prepare(file, true);
+-            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+-            if (!OperatingSystem.IsWindows()) options.UnixCreateMode = FileModePrivate;
++            var options = PortablePaths.PrivateWriteOptions(temp, FileMode.CreateNew, FileShare.None);
+             using FileStream output = new FileStream(temp, options);
+             output.Write(bytes);
+             output.Flush(true);
