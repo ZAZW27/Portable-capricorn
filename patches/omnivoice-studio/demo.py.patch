@@ -1,0 +1,101 @@
+diff --git a/omnivoice/cli/demo.py b/omnivoice/cli/demo.py
+index 6f79800..b9371d8 100644
+--- a/omnivoice/cli/demo.py
++++ b/omnivoice/cli/demo.py
+@@ -197,16 +197,19 @@ def build_demo(
+         if mode == "clone":
+             if not ref_audio:
+                 return None, "Please upload a reference audio."
+-            kw["voice_clone_prompt"] = model.create_voice_clone_prompt(
+-                ref_audio=ref_audio,
+-                ref_text=ref_text,
+-            )
++            with torch.inference_mode():
++                kw["voice_clone_prompt"] = model.create_voice_clone_prompt(
++                    ref_audio=ref_audio,
++                    ref_text=ref_text,
++                    preprocess_prompt=bool(preprocess_prompt),
++                )
+ 
+         if instruct and instruct.strip():
+             kw["instruct"] = instruct.strip()
+ 
+         try:
+-            audio = model.generate(**kw)
++            with torch.inference_mode():
++                audio = model.generate(**kw)
+         except Exception as e:
+             return None, f"Error: {type(e).__name__}: {e}"
+ 
+@@ -355,6 +358,63 @@ by Xiaomi AI Lab Next-gen Kaldi team.
+                             type="numpy",
+                         )
+                         vc_status = gr.Textbox(label="Status / 状态", lines=2)
++                        gr.Markdown("### Save Voice Snapshot (.pt) for Capri")
++                        vc_snap_name = gr.Textbox(
++                            label="Snapshot Name",
++                            placeholder="e.g. HuTao, capri-custom",
++                        )
++                        vc_snap_btn = gr.Button("Save Snapshot (.pt) to Capri", variant="secondary")
++                        vc_snap_file = gr.File(label="Exported .pt Snapshot")
++
++                def _save_snapshot_fn(ref_aud, ref_text, lang, ns, gs, dn, sp, pp, po, snap_name):
++                    import json, os, re
++                    from pathlib import Path
++                    if not ref_aud:
++                        return None, "Upload a reference audio first."
++                    raw = (snap_name or "").strip() or Path(ref_aud).stem
++                    stem = re.sub(r"[^A-Za-z0-9._-]+", "_", raw).strip("._-") or "voice"
++                    voices_dir = Path(
++                        os.environ.get(
++                            "CAPRI_VOICES_DIR",
++                            str(Path(__file__).resolve().parents[3] / "data" / "voices"),
++                        )
++                    )
++                    voices_dir.mkdir(parents=True, exist_ok=True)
++                    out_pt = voices_dir / f"{stem}.pt"
++                    out_cfg = voices_dir / f"{stem}.json"
++                    try:
++                        with torch.inference_mode():
++                            prompt = model.create_voice_clone_prompt(
++                                ref_audio=ref_aud,
++                                ref_text=(ref_text or "").strip() or None,
++                                preprocess_prompt=bool(pp),
++                            )
++                        tmp_pt = out_pt.with_suffix(".pt.tmp")
++                        prompt.save(str(tmp_pt))
++                        tmp_pt.replace(out_pt)
++                        cfg = {
++                            "num_step": int(ns or 32),
++                            "guidance_scale": float(gs if gs is not None else 2.0),
++                            "denoise": bool(dn),
++                            "preprocess_prompt": bool(pp),
++                            "postprocess_output": bool(po),
++                        }
++                        if sp is not None and float(sp) != 1.0:
++                            cfg["speed"] = float(sp)
++                        if lang and lang != "Auto":
++                            cfg["language"] = lang
++                        out_cfg.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
++                        if torch.cuda.is_available():
++                            torch.cuda.empty_cache()
++                        return str(out_pt), f"Saved {out_pt.name} + {out_cfg.name} to {voices_dir} (ready in Capri!)"
++                    except Exception as e:
++                        return None, f"Error saving snapshot: {type(e).__name__}: {e}"
++
++                vc_snap_btn.click(
++                    _save_snapshot_fn,
++                    inputs=[vc_ref_audio, vc_ref_text, vc_lang, vc_ns, vc_gs, vc_dn, vc_sp, vc_pp, vc_po, vc_snap_name],
++                    outputs=[vc_snap_file, vc_status],
++                )
+ 
+                 def _clone_fn(
+                     text, lang, ref_aud, ref_text, instruct, ns, gs, dn, sp, du, pp, po
+@@ -518,6 +578,7 @@ def main(argv=None) -> int:
+         checkpoint,
+         device_map=device,
+         dtype=torch.float16,
++        use_kernels=False,
+         load_asr=not args.no_asr,
+         asr_model_name=args.asr_model,
+     )
